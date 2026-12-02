@@ -1,0 +1,167 @@
+LABORATORUL 4 — aplicația medicală completă
+
+PORNIRE PE EMULATOR ANDROID
+1. Deschide lab_4 în Android Studio.
+2. În terminalul proiectului rulează dart run tool/medical_api.dart.
+3. Lasă terminalul deschis și pornește aplicația cu Run pe emulator.
+   Emulatorul ajunge la serverul de pe Mac prin http://10.0.2.2:8080.
+   Pentru altă adresă folosește --dart-define=MEDICAL_API_URL=adresa.
+
+FOLOSIRE
+Home prezintă profilul, căutarea, programarea, serviciile și doctorii.
+Căutarea, filtrele, ordonarea și favoritele lucrează cu lista din memorie.
+Apasă cardul programării sau un doctor pentru a deschide Appointment.
+Selectează o dată și o oră, apoi apasă Book an Appointment.
+Serverul validează opțiunile și înregistrează programarea în memorie.
+Poți verifica lista la http://127.0.0.1:8080/appointments pe Mac.
+Lista de pe server se golește când serverul este repornit.
+
+FLUX GET
+HomeCubit emite Loading și apelează use case-ul LoadMedicalHome.
+Contractul MedicalRepository este definit în Domain. Implementarea din
+Data trimite GET /medical și decodează răspunsul JSON în AppData.
+Cubit actualizează starea, iar BlocBuilder afișează ecranul.
+La indisponibilitatea API-ului, aplicația poate citi copia inclusă în assets.
+
+FLUX POST
+AppointmentCubit captează opțiunile și apelează BookMedicalAppointment.
+Repository serializează doctorId, dateId și hourId cu jsonEncode și trimite
+POST /appointments. HTTP 201 confirmă primirea și înregistrarea programării.
+BlocConsumer afișează mesajul primit de la Cubit. O eroare permite reîncercarea.
+
+STRATURI
+Presentation include ecranele, componentele, Cubit și stările din lab_3.
+Domain grupează datele tipizate, contractul repository și use case-urile.
+Data implementează accesul HTTP și citirea copiei locale. Construcția
+dependențelor are loc în main.dart, prin injectare în constructori.
+
+======================================================================
+EXPLICAȚIE DETALIATĂ A CODULUI
+======================================================================
+
+1. Cum pornește aplicația
+
+lib/main.dart este punctul de intrare. main() creează un http.Client și
+îl transmite implementării MedicalHttpRepository împreună cu adresa API.
+Constanta MEDICAL_API_URL poate fi furnizată prin --dart-define. Valoarea
+implicită indică Mac-ul din emulatorul Android, prin adresa 10.0.2.2.
+
+MedicalApp construiește MaterialApp și furnizează dependențele pentru Home.
+MultiRepositoryProvider pune la dispoziție BookMedicalAppointment și
+LoadMedicalAppointments. BlocProvider creează HomeCubit, îi transmite
+LoadMedicalHome și pornește loadData() prin operatorul cascade „..”.
+
+2. Clean Architecture în proiect
+
+Presentation (lib/presentation/) conține ecranele, widgeturile, Cubit-urile
+și stările. Un ecran reacționează la acțiunile utilizatorului sau afișează
+un rezultat primit de la o operație.
+
+Domain (lib/domain/) conține modelele folosite de aplicație și contractul
+MedicalRepository. Contractul declară cele trei operații disponibile.
+LoadMedicalHome, BookMedicalAppointment și LoadMedicalAppointments sunt
+use case-uri. Fiecare are metoda call(), astfel încât poate fi apelat
+direct ca o funcție. Use case-urile lucrează cu contractul repository-ului.
+
+Data (lib/data/medical_http_repository.dart) conține implementarea
+contractului. Aici se construiesc URL-urile, se execută cererile HTTP,
+se verifică statusurile și se transformă răspunsurile JSON.
+
+Dependențele din cod urmează direcția Presentation → Domain ← Data.
+La rulare, apelul ajunge la implementarea Data transmisă din main.dart.
+Transmiterea obiectelor prin constructor este dependency injection.
+
+3. Cum se încarcă Home
+
+HomeCubit.loadData() emite HomeLoading și așteaptă LoadMedicalHome.
+MedicalHttpRepository trimite GET /medical. La HTTP 200, repository-ul
+interpretează octeții ca UTF-8, apoi jsonDecode produce o structură Dart.
+AppData.fromJson distribuie secțiunile către HomeData și AppointmentDetails.
+Modelele convertesc câmpurile în valori tipizate și obiecte precum Doctor.
+Proiectul folosește conversie manuală. Modelele originale reutilizate
+păstrează metodele fromJson, iar conversia SavedAppointment se face în Data.
+
+Dacă API-ul expiră ori răspunde cu alt status, repository-ul încearcă
+copia assets/data/medical_data.json. Dacă încărcarea eșuează, HomeCubit
+poate emite HomeError, iar ErrorView oferă reîncercare. HomeEmpty acoperă
+cazul în care lista inițială de medici este goală. HomeSuccess conține datele
+ecranului și lista vizibilă. BlocBuilder alege interfața din starea curentă.
+
+HomeScreen afișează profilul, căutarea, AppointmentCard, ServiceItem și
+DoctorTile. HomeCubit calculează lista vizibilă când se schimbă căutarea,
+filtrul, ordinea sau un favorit. TextField trimite căutarea prin onChanged,
+iar DoctorControls și DoctorTile transmit acțiunile prin callback-uri.
+Dacă un filtru nu găsește medici, mesajul apare în secțiunea listei.
+
+4. Cum se creează o programare
+
+HomeScreen folosește Navigator.push pentru a deschide AppointmentScreen
+și creează un AppointmentCubit pentru medicul selectat. DoctorProfileCard
+afișează datele medicului. SelectableOption afișează datele și orele, iar
+selectDate și selectHour actualizează selecția prin copyWith și emit().
+
+La apăsarea butonului, bookAppointment() reține selecția, emite isBooking
+și apelează use case-ul BookMedicalAppointment. Repository-ul convertește
+doctorId, dateId și hourId într-un Map și apoi folosește jsonEncode.
+Corpul este trimis prin POST /appointments, cu Content-Type application/json.
+
+Serverul verifică identificatorii în catalogul medical. La succes atribuie
+un id și răspunde cu HTTP 201. Repository-ul confirmă operația pe baza
+statusului. AppointmentCubit încheie starea de încărcare. În BlocConsumer,
+builder actualizează butonul, iar listener afișează mesajul prin SnackBar.
+
+5. Cum funcționează lista My Appointments
+
+Pe Home, butonul My Appointments deschide saved_appointments_screen.dart.
+Ecranul primește use case-ul LoadMedicalAppointments, catalogul complet de
+medici și opțiunile de programare. Inițiază cererea în initState și păstrează
+Future-ul pentru ca o reconstruire obișnuită să nu pornească o cerere nouă.
+
+LoadMedicalAppointments apelează getAppointments() din contract.
+MedicalHttpRepository trimite GET /appointments, verifică HTTP 200 și
+convertește fiecare obiect JSON într-un SavedAppointment. Modelul conține
+id, doctorId, dateId și hourId. Viitoarele citiri primesc lista curentă
+din aceeași sesiune a serverului.
+
+SavedAppointmentsScreen construiește un Map de la id la obiectul Doctor.
+Pentru fiecare programare, caută doctorsById[appointment.doctorId].
+Din medic preia poza, numele și specialitatea. Din opțiunile de programare
+caută etichetele pentru dateId și hourId. De exemplu, doctor-003 identifică
+medicul din catalog, iar 11am se afișează ca „11:00 AM”. Dacă un identificator
+nu are corespondent în catalog, rândul poate afișa identificatorul primit.
+
+FutureBuilder gestionează încărcarea, eroarea cu Retry, lista goală și
+lista încărcată. Programările recente sunt afișate primele. La apăsarea
+unui rând se deschide ecranul original Appointment pentru medicul asociat.
+Lista se citește din nou la întoarcere și poate fi reîmprospătată manual
+prin butonul din bara de sus sau prin tragerea listei în jos.
+
+6. Cum funcționează serverul
+
+tool/medical_api.dart pornește un HttpServer Dart pe portul 8080 și citește
+catalogul medical din assets/data/medical_data.json. Pentru fiecare cerere
+verifică metoda și calea. Ruta GET /medical răspunde cu catalogul, iar
+GET /appointments răspunde cu lista programărilor. POST /appointments
+decodifică și validează datele și adaugă programarea în lista din memorie.
+Un payload invalid produce HTTP 400. O rută necunoscută produce HTTP 404.
+
+După repornirea serverului, lista de programări pornește din nou goală.
+Fișierul JSON servește drept catalog și copie pentru afișarea Home.
+
+7. Ce demonstrezi la susținere
+
+Pornește serverul și aplicația. Deschide un medic, selectează o dată și
+o oră și trimite programarea. Revino la Home și deschide My Appointments.
+Arată medicul asociat și apasă rândul ca să-i deschizi profilul.
+
+Explică diferența dintre cele două direcții. La POST, obiectul Dart devine
+Map și apoi text JSON. La GET, textul JSON devine Map sau List și apoi
+obiecte Dart. Future reprezintă rezultatul care va fi disponibil ulterior,
+iar await suspendă funcția pe durata așteptării cererii. În acest timp
+interfața poate afișa progresul prin Cubit sau FutureBuilder.
+
+Pentru o verificare rapidă pe Mac poți folosi:
+  curl -i http://127.0.0.1:8080/medical
+  curl -i http://127.0.0.1:8080/appointments
+  flutter analyze
+  flutter test

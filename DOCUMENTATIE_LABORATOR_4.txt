@@ -1,0 +1,1153 @@
+LABORATORUL NR. 4 – FLUTTER
+
+VERSIUNEA CURENTĂ
+Instrucțiunile actuale sunt în GHID_LABORATOR_4.txt.
+Restul acestui fișier descrie prototipul anterior bazat pe JSONPlaceholder.
+Servicii Web HTTP, JSON Serialization și Clean Architecture
+
+Proiect: Medical REST API
+Calea proiectului: /Users/dvd/Desktop/UNIVER/PAM/lab_4
+
+==========================================================================
+1. SCOPUL LUCRĂRII
+==========================================================================
+
+Scopul lucrării este realizarea unei aplicații Flutter care comunică prin
+internet cu un serviciu REST API. Aplicația încarcă o listă de doctori printr-o
+cerere HTTP GET și transmite o programare printr-o cerere HTTP POST.
+
+Proiectul demonstrează:
+
+- comunicarea cu un serviciu Web REST;
+- utilizarea protocolului HTTP;
+- operații asincrone cu Future, async și await;
+- deserializarea JSON în obiecte Dart;
+- serializarea obiectelor Dart în JSON;
+- Clean Architecture cu straturile Presentation, Domain și Data;
+- Repository Pattern;
+- Use Case Pattern;
+- Dependency Injection prin constructor;
+- state management cu Cubit;
+- stările Initial, Loading, Success, Empty și Error;
+- tratarea erorilor de rețea, server și parsare;
+- căutare, filtrare, sortare și favorite;
+- navigare și formular de programare;
+- widgeturi UI reutilizabile;
+- teste unitare pentru modele și Cubit.
+
+
+==========================================================================
+2. FUNCȚIONALITĂȚILE APLICAȚIEI
+==========================================================================
+
+Pagina principală:
+
+1. Trimite GET către API la deschiderea ecranului.
+2. Afișează indicator de încărcare.
+3. Primește lista JSON cu utilizatori.
+4. Transformă utilizatorii în doctori.
+5. Afișează doctorii într-o listă de DoctorCard.
+6. Permite căutarea după nume și specialitate.
+7. Permite sortarea după nume sau preț.
+8. Permite marcarea doctorilor ca favoriți.
+9. Permite afișarea exclusivă a favoriților.
+10. Permite reîncărcarea listei prin pull-to-refresh.
+11. Afișează un mesaj și Retry dacă apare o eroare.
+
+Pagina de detalii:
+
+1. Afișează fotografia, numele și specialitatea doctorului.
+2. Afișează clinica, orașul, e-mailul, telefonul și prețul.
+3. Conține un formular pentru programare.
+4. Validează numele pacientului.
+5. Permite alegerea datei și orei.
+6. Permite adăugarea observațiilor.
+7. Trimite programarea prin HTTP POST.
+8. Afișează progres în timpul transmiterii.
+9. Afișează SnackBar verde pentru succes.
+10. Afișează SnackBar roșu pentru eroare.
+
+
+==========================================================================
+3. SERVICIUL WEB FOLOSIT
+==========================================================================
+
+Aplicația folosește serviciul public demonstrativ JSONPlaceholder:
+
+https://jsonplaceholder.typicode.com
+
+Endpointurile utilizate sunt:
+
+GET  /users
+POST /posts
+
+GET /users întoarce o listă de utilizatori. În aplicație, aceștia sunt adaptați
+la conceptul de doctor. Câmpurile name, email, phone, address și company vin de
+la server. Specialitatea, prețul și imaginile sunt completate local pentru a
+păstra designul medical al laboratoarelor precedente.
+
+POST /posts primește programarea serializată în JSON și răspunde cu status 201
+și cu un obiect care conține un id generat.
+
+IMPORTANT:
+
+JSONPlaceholder este un API educațional. Operația POST este simulată. Serverul
+întoarce un răspuns de succes și un id, dar programarea nu este păstrată
+permanent. Pentru persistență reală ar fi necesar un backend propriu, Firebase,
+Supabase sau un serviciu MockAPI configurat cu stocare.
+
+
+==========================================================================
+4. PROTOCOLUL HTTP
+==========================================================================
+
+HTTP este protocolul prin care aplicația comunică cu serverul.
+
+O cerere conține:
+
+- metoda, de exemplu GET sau POST;
+- URL-ul resursei;
+- headere;
+- opțional, corpul cererii.
+
+Un răspuns conține:
+
+- status code;
+- headere;
+- corpul răspunsului, în acest proiect în format JSON.
+
+Metode importante:
+
+- GET – citește date;
+- POST – creează o resursă;
+- PUT – înlocuiește complet o resursă;
+- PATCH – modifică parțial o resursă;
+- DELETE – șterge o resursă.
+
+Coduri HTTP importante:
+
+- 200 OK – cererea GET a reușit;
+- 201 Created – resursa a fost creată;
+- 204 No Content – operația a reușit fără corp;
+- 400 Bad Request – date incorecte;
+- 401 Unauthorized – autentificare necesară;
+- 403 Forbidden – acces interzis;
+- 404 Not Found – resursa nu există;
+- 500 Internal Server Error – eroare pe server.
+
+ApiClient nu consideră automat orice răspuns drept succes. Pentru GET acceptă
+200, iar pentru POST acceptă 200 sau 201.
+
+
+==========================================================================
+5. DEPENDENȚELE
+==========================================================================
+
+În pubspec.yaml sunt folosite:
+
+flutter_bloc
+    Oferă Cubit, BlocProvider, BlocBuilder și BlocConsumer.
+
+equatable
+    Compară obiectele după proprietăți, util pentru stări și entități.
+
+http
+    Trimite cererile HTTP către serviciul REST.
+
+flutter_test
+    Oferă infrastructura de testare.
+
+După modificarea pubspec.yaml se execută:
+
+flutter pub get
+
+
+==========================================================================
+6. PERMISIUNEA ANDROID PENTRU INTERNET
+==========================================================================
+
+În android/app/src/main/AndroidManifest.xml este adăugat:
+
+<uses-permission android:name="android.permission.INTERNET" />
+
+Fără această permisiune, aplicația Android nu poate comunica cu serviciul Web.
+
+
+==========================================================================
+7. CLEAN ARCHITECTURE
+==========================================================================
+
+Proiectul este separat în trei straturi principale:
+
+Presentation -> Domain <- Data
+
+Domain se află în centru. Presentation și Data depind de abstracțiile din
+Domain. Domain nu depinde de Flutter, http sau formatul JSON al serverului.
+
+Presentation:
+
+- pagini;
+- widgeturi;
+- Cubit;
+- stări;
+- interacțiunea cu utilizatorul.
+
+Domain:
+
+- entități;
+- contracte repository;
+- use case-uri;
+- regulile aplicației.
+
+Data:
+
+- modele JSON;
+- RemoteDataSource;
+- implementări repository;
+- comunicarea concretă cu API-ul.
+
+Core conține elemente comune:
+
+- ApiClient;
+- constante;
+- excepții;
+- Failure;
+- Result.
+
+Shared conține widgeturi reutilizabile comune mai multor feature-uri.
+
+
+==========================================================================
+8. STRUCTURA PROIECTULUI
+==========================================================================
+
+lib/
+|-- main.dart
+|-- app.dart
+|-- core/
+|   |-- constants/
+|   |   |-- api_constants.dart
+|   |   `-- app_colors.dart
+|   |-- error/
+|   |   |-- exceptions.dart
+|   |   `-- failure.dart
+|   |-- network/
+|   |   `-- api_client.dart
+|   `-- result/
+|       `-- result.dart
+|-- features/
+|   |-- doctors/
+|   |   |-- data/
+|   |   |   |-- datasources/
+|   |   |   |-- models/
+|   |   |   `-- repositories/
+|   |   |-- domain/
+|   |   |   |-- entities/
+|   |   |   |-- repositories/
+|   |   |   `-- usecases/
+|   |   `-- presentation/
+|   |       |-- cubit/
+|   |       |-- pages/
+|   |       `-- widgets/
+|   `-- appointments/
+|       |-- data/
+|       |-- domain/
+|       `-- presentation/
+`-- shared/
+    `-- widgets/
+
+Organizarea este „feature-first”: fiecare funcționalitate are propriile
+straturi Data, Domain și Presentation.
+
+
+==========================================================================
+9. MAIN.DART ȘI DEPENDENCY INJECTION
+==========================================================================
+
+main.dart construiește manual graful de dependențe.
+
+Ordinea pentru doctori este:
+
+http.Client
+    -> ApiClient
+    -> DoctorRemoteDataSourceImpl
+    -> DoctorRepositoryImpl
+    -> GetDoctors
+    -> DoctorsCubit
+
+Ordinea pentru programări este:
+
+ApiClient
+    -> AppointmentRemoteDataSourceImpl
+    -> AppointmentRepositoryImpl
+    -> CreateAppointment
+    -> AppointmentCubit
+
+Fiecare clasă primește dependența prin constructor. Acest mecanism se numește
+Dependency Injection.
+
+Avantaje:
+
+- clasele sunt slab cuplate;
+- dependențele sunt vizibile;
+- implementările pot fi înlocuite;
+- testele pot folosi repository-uri false;
+- nu sunt create obiecte HTTP direct în widgeturi.
+
+Într-o aplicație mai mare se poate folosi get_it sau injectable, dar pentru
+laborator injecția manuală este mai ușor de urmărit și explicat.
+
+
+==========================================================================
+10. APICLIENT
+==========================================================================
+
+Fișier:
+
+lib/core/network/api_client.dart
+
+ApiClient centralizează operațiile HTTP. Primește http.Client prin constructor.
+
+Metoda get(path):
+
+1. Construiește URL-ul din baseUrl și path.
+2. Trimite cererea cu _client.get().
+3. Aplică timeout de 12 secunde.
+4. Verifică status code-ul.
+5. Decodează response.body cu jsonDecode.
+6. Întoarce structura Dart rezultată.
+
+Metoda post(path, body):
+
+1. Transformă Map-ul în text JSON cu jsonEncode.
+2. Adaugă Content-Type application/json.
+3. Trimite cererea cu _client.post().
+4. Acceptă codurile 200 sau 201.
+5. Decodează răspunsul JSON.
+
+Timeout previne așteptarea infinită dacă serverul nu răspunde.
+
+ApiClient tratează:
+
+- TimeoutException;
+- SocketException;
+- http.ClientException;
+- coduri HTTP nereușite;
+- FormatException produsă de JSON invalid.
+
+
+==========================================================================
+11. EXCEPȚII ȘI FAILURE
+==========================================================================
+
+Excepțiile apar în stratul Data:
+
+NetworkException
+    Eroare de conexiune sau timeout.
+
+ServerException
+    Serverul a întors un status code neașteptat.
+
+ParsingException
+    Corpul JSON nu poate fi interpretat corect.
+
+Repository-ul prinde excepțiile și le transformă în Failure:
+
+NetworkException -> NetworkFailure
+ServerException  -> ServerFailure
+ParsingException -> ParsingFailure
+altă excepție    -> UnknownFailure
+
+Motivul separării:
+
+Excepția este un detaliu tehnic al stratului Data. Failure este rezultatul
+controlat pe care Domain și Presentation îl pot folosi fără try/catch.
+
+
+==========================================================================
+12. TIPUL RESULT
+==========================================================================
+
+Repository-urile returnează Result<T>.
+
+Există două variante:
+
+Success<T>
+    Conține data de tip T.
+
+Error<T>
+    Conține un Failure.
+
+Exemplu:
+
+Future<Result<List<Doctor>>> getDoctors();
+
+Rezultatul poate fi:
+
+Success<List<Doctor>>
+
+sau:
+
+Error<List<Doctor>>
+
+Cubit-ul folosește switch pentru a trata explicit ambele cazuri. Astfel,
+erorile așteptate nu circulă ca excepții până în interfață.
+
+
+==========================================================================
+13. ENTITY DOCTOR
+==========================================================================
+
+Fișier:
+
+lib/features/doctors/domain/entities/doctor.dart
+
+Doctor este entitatea Domain. Conține numai date necesare aplicației:
+
+- id;
+- name;
+- specialty;
+- email;
+- phone;
+- city;
+- clinic;
+- imageAsset;
+- price.
+
+Entitatea nu conține jsonDecode, http.Response sau URL-uri. Ea nu trebuie să
+știe cum arată răspunsul serverului.
+
+Doctor extinde Equatable pentru comparație după valori.
+
+
+==========================================================================
+14. DOCTORMODEL ȘI DESERIALIZAREA JSON
+==========================================================================
+
+Fișier:
+
+lib/features/doctors/data/models/doctor_model.dart
+
+DoctorModel aparține stratului Data și extinde Doctor. El cunoaște structura
+JSON primită de la JSONPlaceholder.
+
+Deserializare:
+
+Map<String, dynamic> -> DoctorModel
+
+Metoda folosită:
+
+DoctorModel.fromJson(json)
+
+Exemple de mapare:
+
+json['id']              -> id
+json['name']            -> name
+json['email']           -> email
+json['phone']           -> phone
+json['address']['city'] -> city
+json['company']['name'] -> clinic
+
+Serverul nu oferă specialitate, preț și imagini medicale. Modelul le derivează
+local pe baza id-ului. Aceasta este o adaptare între API și Domain.
+
+DoctorModel are și toJson(), care demonstrează conversia inversă, chiar dacă
+lista doctorilor este doar citită în acest laborator.
+
+
+==========================================================================
+15. DOCTOR REMOTE DATA SOURCE
+==========================================================================
+
+Fișier:
+
+lib/features/doctors/data/datasources/doctor_remote_data_source.dart
+
+Interfața definește:
+
+Future<List<DoctorModel>> getDoctors();
+Future<DoctorModel> getDoctorById(int id);
+
+Implementarea:
+
+1. Apelează ApiClient.
+2. Primește JSON-ul decodat.
+3. Verifică dacă pentru listă rezultatul este List.
+4. Transformă fiecare Map cu DoctorModel.fromJson().
+5. Întoarce List<DoctorModel>.
+
+RemoteDataSource lucrează cu modele Data, nu cu widgeturi și nu emite stări.
+
+
+==========================================================================
+16. CONTRACTUL REPOSITORY
+==========================================================================
+
+Fișier Domain:
+
+lib/features/doctors/domain/repositories/doctor_repository.dart
+
+Contractul este o abstractizare:
+
+abstract interface class DoctorRepository {
+  Future<Result<List<Doctor>>> getDoctors();
+  Future<Result<Doctor>> getDoctorById(int id);
+}
+
+Contractul declară CE poate face aplicația, fără să spună CUM sunt obținute
+datele. Domain nu știe dacă datele vin din HTTP, SQLite sau cache.
+
+
+==========================================================================
+17. IMPLEMENTAREA REPOSITORY
+==========================================================================
+
+Fișier Data:
+
+lib/features/doctors/data/repositories/doctor_repository_impl.dart
+
+DoctorRepositoryImpl implementează contractul Domain.
+
+Responsabilități:
+
+- apelează RemoteDataSource;
+- întoarce Success dacă operația reușește;
+- transformă excepțiile tehnice în Failure;
+- ascunde sursa concretă față de Domain și Presentation.
+
+Repository Pattern creează o frontieră clară între logica aplicației și accesul
+la date.
+
+
+==========================================================================
+18. USE CASE GETDOCTORS
+==========================================================================
+
+Fișier:
+
+lib/features/doctors/domain/usecases/get_doctors.dart
+
+Un use case reprezintă o acțiune a aplicației. GetDoctors primește contractul
+DoctorRepository și apelează getDoctors().
+
+Cubit-ul nu apelează RemoteDataSource și nu cunoaște ApiClient. El apelează:
+
+final result = await _getDoctors();
+
+Avantaje:
+
+- intenția acțiunii este clară;
+- Cubit rămâne simplu;
+- logica poate fi reutilizată;
+- use case-ul se poate testa separat.
+
+
+==========================================================================
+19. DOCTORSCUBIT
+==========================================================================
+
+Fișier:
+
+lib/features/doctors/presentation/cubit/doctors_cubit.dart
+
+DoctorsCubit gestionează starea paginii de doctori.
+
+loadDoctors():
+
+1. Emite DoctorsLoading.
+2. Apelează GetDoctors asincron.
+3. Dacă Result este Success și lista are elemente, emite DoctorsSuccess.
+4. Dacă lista este goală, emite DoctorsEmpty.
+5. Dacă Result este Error, emite DoctorsError cu mesajul Failure-ului.
+
+Cubit gestionează și:
+
+- search();
+- toggleFavoritesFilter();
+- changeSort();
+- toggleFavorite().
+
+Căutarea, filtrarea, sortarea și favoritele sunt locale. Ele lucrează asupra
+datelor deja primite și nu retrimit GET la fiecare acțiune.
+
+Favoritele sunt păstrate în Set<int> ca id-uri. Set previne duplicatele și
+permite verificarea rapidă contains(id).
+
+
+==========================================================================
+20. STĂRILE DOCTORILOR
+==========================================================================
+
+DoctorsInitial
+    Cubit-ul a fost creat, dar încărcarea nu a început.
+
+DoctorsLoading
+    Cererea HTTP este în curs.
+
+DoctorsSuccess
+    Conține lista completă, lista vizibilă, căutarea, filtrul, sortarea și
+    id-urile favorite.
+
+DoctorsEmpty
+    Serverul a răspuns cu o listă goală.
+
+DoctorsError
+    Conține mesajul care trebuie afișat utilizatorului.
+
+Stările sunt immutable: la fiecare modificare se creează și se emite o stare
+nouă. Aceasta face evoluția aplicației predictibilă.
+
+
+==========================================================================
+21. DOCTORSPAGE
+==========================================================================
+
+DoctorsPage este StatefulWidget numai pentru a apela loadDoctors() în
+initState(). Starea aplicației nu este păstrată în State-ul widgetului, ci în
+DoctorsCubit.
+
+BlocBuilder ascultă DoctorsState:
+
+- Initial/Loading -> LoadingView;
+- Error -> ErrorView;
+- Empty -> EmptyView;
+- Success -> lista doctorilor.
+
+TextField folosește onChanged și trimite căutarea la Cubit.
+
+RefreshIndicator permite reîncărcarea datelor prin tragerea listei în jos.
+
+La apăsarea unui DoctorCard se folosește Navigator.push pentru deschiderea
+DoctorDetailsPage.
+
+
+==========================================================================
+22. WIDGETURI REUTILIZABILE
+==========================================================================
+
+LoadingView
+    Afișează CircularProgressIndicator și mesaj.
+
+ErrorView
+    Afișează icon, mesaj și buton Retry.
+
+EmptyView
+    Afișează mesaj când nu există rezultate.
+
+DoctorCard
+    Afișează informațiile unui doctor și butonul de favorit.
+
+DoctorFilters
+    Afișează filtrul Favorite și DropdownButton pentru sortare.
+
+Aceste widgeturi primesc date și callback-uri prin constructor. Ele nu fac
+cereri HTTP și nu conțin logica repository-ului.
+
+
+==========================================================================
+23. ENTITY ȘI MODEL PENTRU PROGRAMARE
+==========================================================================
+
+Appointment este entitatea Domain și conține:
+
+- id opțional;
+- doctorId;
+- patientName;
+- date;
+- time;
+- notes.
+
+AppointmentModel este modelul Data.
+
+Serializare:
+
+AppointmentModel -> Map<String, dynamic> -> JSON String
+
+toJson() mapează:
+
+doctorId   -> userId
+patientName -> title
+notes       -> body
+date        -> date
+time        -> time
+
+Deserializare:
+
+JSON String -> Map<String, dynamic> -> AppointmentModel
+
+fromJson() citește inclusiv id-ul 101 întors de JSONPlaceholder.
+
+
+==========================================================================
+24. FLUXUL HTTP POST
+==========================================================================
+
+Fluxul complet este:
+
+1. Utilizatorul completează formularul.
+2. Form validează numele pacientului.
+3. _submit() construiește Appointment.
+4. AppointmentCubit.submit() emite AppointmentSubmitting.
+5. Cubit apelează CreateAppointment.
+6. Use case-ul apelează AppointmentRepository.
+7. AppointmentRepositoryImpl transformă entity în AppointmentModel.
+8. AppointmentRemoteDataSource apelează ApiClient.post().
+9. AppointmentModel.toJson() produce Map.
+10. jsonEncode produce corpul JSON.
+11. http.Client.post trimite cererea.
+12. Serverul răspunde cu status 201.
+13. jsonDecode transformă răspunsul în Map.
+14. AppointmentModel.fromJson() creează modelul rezultat.
+15. Repository-ul întoarce Success<Appointment>.
+16. Cubit emite AppointmentCreated.
+17. BlocConsumer.listener afișează SnackBar verde.
+
+Dacă apare o eroare, Repository-ul întoarce Error, Cubit emite
+AppointmentError, iar listener-ul afișează SnackBar roșu.
+
+
+==========================================================================
+25. BLOCBUILDER ȘI BLOCCONSUMER
+==========================================================================
+
+BlocBuilder este folosit când este necesară reconstruirea UI-ului pe baza
+stării. Este folosit în DoctorsPage.
+
+BlocConsumer combină:
+
+- builder – reconstruiește UI-ul;
+- listener – execută efecte unice.
+
+În DoctorDetailsPage, builder dezactivează butonul și afișează progres în starea
+Submitting. Listener afișează SnackBar la succes sau eroare.
+
+SnackBar este un efect, nu o componentă permanentă a stării vizuale, de aceea
+este afișat din listener.
+
+
+==========================================================================
+26. PROGRAMAREA ASINCRONĂ
+==========================================================================
+
+Future<T> reprezintă un rezultat care va fi disponibil mai târziu.
+
+async permite utilizarea await într-o funcție.
+
+await suspendă funcția până la finalizarea Future-ului, dar nu blochează firul
+principal al interfeței.
+
+Exemplu:
+
+final result = await _getDoctors();
+
+În timp ce aplicația așteaptă serverul, Flutter poate continua să deseneze
+animația CircularProgressIndicator și să răspundă sistemului.
+
+
+==========================================================================
+27. JSON SERIALIZATION
+==========================================================================
+
+JSON poate reprezenta obiecte, liste, texte, numere, boolean și null.
+
+În Dart:
+
+- un obiect JSON devine Map<String, dynamic>;
+- o listă JSON devine List<dynamic>.
+
+jsonDecode(String):
+    text JSON -> structură Dart.
+
+jsonEncode(Object):
+    structură Dart -> text JSON.
+
+fromJson():
+    Map -> model Dart.
+
+toJson():
+    model Dart -> Map.
+
+În proiect serializarea este manuală. Acest lucru este potrivit pentru modele
+mici și arată explicit cum este mapat fiecare câmp. Pentru proiecte mari se
+poate folosi json_serializable și build_runner pentru generare automată.
+
+
+==========================================================================
+28. CĂUTAREA, FILTRAREA ȘI SORTAREA
+==========================================================================
+
+Căutarea transformă query-ul, numele și specialitatea în lowercase și folosește
+contains(). Astfel, căutarea nu depinde de litere mari sau mici.
+
+Filtrarea Favorite verifică:
+
+favoriteIds.contains(doctor.id)
+
+Sortarea după nume folosește:
+
+a.name.compareTo(b.name)
+
+Sortarea după preț folosește:
+
+a.price.compareTo(b.price)
+
+Operațiile sunt executate asupra unei liste noi, nu modifică răspunsul serverului.
+
+
+==========================================================================
+29. NAVIGAREA
+==========================================================================
+
+Navigator.push adaugă DoctorDetailsPage peste pagina curentă.
+
+Doctor este transmis prin constructor:
+
+DoctorDetailsPage(doctor: doctor)
+
+Butonul Back al AppBar execută implicit Navigator.pop și revine la listă.
+
+AppointmentCubit este furnizat deasupra ambelor ecrane prin MultiBlocProvider,
+de aceea pagina de detalii îl poate găsi cu context.read<AppointmentCubit>().
+
+
+==========================================================================
+30. FORM ȘI VALIDARE
+==========================================================================
+
+Form grupează controalele de intrare.
+
+GlobalKey<FormState> permite apelarea validate().
+
+TextFormField pentru numele pacientului are validator. Dacă textul este gol,
+întoarce un mesaj; dacă este valid, întoarce null.
+
+TextEditingController citește valoarea introdusă. Controller-ele sunt eliberate
+în dispose() pentru a evita păstrarea inutilă a resurselor.
+
+DropdownButtonFormField este folosit pentru dată și oră.
+
+
+==========================================================================
+31. TRATAREA ERORILOR
+==========================================================================
+
+Situații tratate:
+
+- lipsă internet;
+- timeout;
+- ClientException;
+- status code neașteptat;
+- JSON invalid;
+- structură JSON greșită;
+- eroare necunoscută;
+- listă goală.
+
+Utilizatorul nu vede stack trace sau excepții tehnice. El vede un mesaj clar și
+butonul „Încearcă din nou”.
+
+
+==========================================================================
+32. TESTELE
+==========================================================================
+
+doctor_model_test.dart:
+
+- verifică deserializarea JSON;
+- verifică maparea numelui, orașului și clinicii.
+
+appointment_model_test.dart:
+
+- verifică toJson();
+- verifică fromJson();
+- verifică id-ul întors de server.
+
+doctors_cubit_test.dart:
+
+- folosește FakeDoctorRepository;
+- verifică succesiunea Loading -> Success;
+- verifică Error pentru NetworkFailure.
+
+FakeRepository elimină dependența de internet din testul Cubit. Astfel, testele
+sunt rapide și deterministe.
+
+Comenzi:
+
+flutter analyze
+flutter test
+flutter run
+
+La implementare:
+
+- flutter analyze: No issues found;
+- flutter test: 4 teste trecute;
+- GET /users: HTTP 200;
+- POST /posts: HTTP 201.
+
+
+==========================================================================
+33. RULAREA PROIECTULUI
+==========================================================================
+
+În terminal:
+
+cd /Users/dvd/Desktop/UNIVER/PAM/lab_4
+flutter pub get
+flutter devices
+flutter run
+
+În Android Studio:
+
+1. File -> Open.
+2. Selectează folderul lab_4.
+3. Așteaptă indexarea și flutter pub get.
+4. Pornește emulatorul Android.
+5. Selectează emulatorul din toolbar.
+6. Deschide lib/main.dart.
+7. Apasă Run.
+
+Aplicația necesită conexiune la internet pentru încărcarea doctorilor și
+trimiterea programării.
+
+
+==========================================================================
+34. FLUXUL COMPLET PENTRU GET
+==========================================================================
+
+DoctorsPage.initState()
+        |
+        v
+DoctorsCubit.loadDoctors()
+        |
+        v
+emit DoctorsLoading
+        |
+        v
+GetDoctors use case
+        |
+        v
+DoctorRepository contract
+        |
+        v
+DoctorRepositoryImpl
+        |
+        v
+DoctorRemoteDataSourceImpl
+        |
+        v
+ApiClient.get('/users')
+        |
+        v
+http.Client.get()
+        |
+        v
+JSONPlaceholder REST API
+        |
+        v
+HTTP 200 + JSON String
+        |
+        v
+jsonDecode()
+        |
+        v
+List<dynamic>
+        |
+        v
+DoctorModel.fromJson()
+        |
+        v
+List<DoctorModel>
+        |
+        v
+Success<List<Doctor>>
+        |
+        v
+DoctorsSuccess
+        |
+        v
+BlocBuilder reconstruiește UI
+        |
+        v
+DoctorCard afișează fiecare doctor
+
+
+==========================================================================
+35. DIFERENȚA FAȚĂ DE LABORATORUL 3
+==========================================================================
+
+Laboratorul 3:
+
+JSON local -> LocalDataSource -> Repository -> Cubit -> UI
+
+Laboratorul 4:
+
+REST API -> HTTP -> RemoteDataSource -> Repository -> Use Case -> Cubit -> UI
+
+În laboratorul 4:
+
+- datele principale nu mai sunt într-un asset JSON;
+- aplicația depinde de internet;
+- există request și response HTTP;
+- sunt verificate status code-uri;
+- sunt tratate erori de rețea;
+- Domain este separat explicit;
+- repository-ul are contract și implementare;
+- use case-urile intermediază Cubit și repository;
+- obiectele sunt și serializate pentru POST.
+
+
+==========================================================================
+36. PRINCIPII APLICATE
+==========================================================================
+
+Single Responsibility Principle:
+    Fiecare clasă are o responsabilitate principală.
+
+Dependency Inversion Principle:
+    Domain definește contractul, Data oferă implementarea.
+
+Separation of Concerns:
+    UI, logică și acces la date sunt separate.
+
+Repository Pattern:
+    Ascunde sursa și erorile datelor.
+
+Use Case Pattern:
+    Reprezintă acțiunile aplicației.
+
+Dependency Injection:
+    Obiectele primesc dependențele prin constructor.
+
+Immutable State:
+    Cubit emite obiecte de stare noi.
+
+Reusable Components:
+    Cardurile și view-urile comune sunt separate.
+
+
+==========================================================================
+37. LIMITĂRI ȘI EXTENSII POSIBILE
+==========================================================================
+
+Limitări curente:
+
+- JSONPlaceholder nu păstrează programările;
+- specialitățile și imaginile sunt adaptate local;
+- favoritele nu persistă după repornire;
+- nu există autentificare;
+- nu există cache offline.
+
+Extensii:
+
+- backend real pentru doctori și programări;
+- GET /doctors/{id} direct la deschiderea detaliilor;
+- PATCH pentru modificarea programării;
+- DELETE pentru anulare;
+- SharedPreferences sau SQLite pentru favorite;
+- cache local și mod offline;
+- autentificare cu token;
+- Dependency Injection cu get_it;
+- serializare automată cu json_serializable;
+- mock HTTP pentru testarea DataSource-ului.
+
+
+==========================================================================
+38. RĂSPUNS SCURT PENTRU PREZENTARE
+==========================================================================
+
+„Am realizat o aplicație medicală Flutter care consumă un REST API. Lista
+doctorilor este încărcată prin GET /users, iar programarea este transmisă prin
+POST /posts. Proiectul folosește Clean Architecture și este separat în
+Presentation, Domain și Data. Presentation conține ecranele, widgeturile și
+Cubit-urile. Domain conține entitățile, contractele repository și use case-urile.
+Data conține modelele JSON, RemoteDataSource și implementările repository.
+ApiClient folosește pachetul http, verifică status code-ul, aplică timeout și
+decodează JSON-ul. Repository-ul transformă excepțiile în Failure și întoarce
+Result. Cubit-ul emite Loading, Success, Empty sau Error, iar BlocBuilder
+afișează interfața potrivită. Pentru POST, AppointmentModel.toJson serializează
+obiectul, iar fromJson deserializează răspunsul serverului.”
+
+
+==========================================================================
+39. ÎNTREBĂRI POSIBILE LA SUSȚINERE
+==========================================================================
+
+Î: Ce este REST API?
+R: Un serviciu Web care expune resurse prin URL-uri și metode HTTP.
+
+Î: Ce diferență există între GET și POST?
+R: GET citește date, iar POST transmite date pentru crearea unei resurse.
+
+Î: Ce este serializarea?
+R: Transformarea unui obiect Dart într-o structură JSON transmisibilă.
+
+Î: Ce este deserializarea?
+R: Transformarea JSON-ului primit într-un obiect Dart tipizat.
+
+Î: Ce face jsonEncode?
+R: Transformă Map-ul Dart în String JSON.
+
+Î: Ce face jsonDecode?
+R: Transformă String-ul JSON în Map sau List Dart.
+
+Î: De ce Entity și Model sunt separate?
+R: Entity reprezintă logica aplicației, iar Model cunoaște formatul extern JSON.
+
+Î: De ce Cubit nu apelează direct HTTP?
+R: Pentru separarea responsabilităților și pentru a putea testa sau schimba
+   sursa datelor fără modificarea interfeței.
+
+Î: Ce face DataSource?
+R: Execută accesul concret la sursa de date și creează modele.
+
+Î: Ce face Repository?
+R: Ascunde sursa datelor și transformă rezultatele tehnice într-o formă utilă
+   pentru Domain.
+
+Î: Ce face Use Case?
+R: Reprezintă o acțiune a aplicației și intermediază Cubit și Repository.
+
+Î: De ce ai folosit Result?
+R: Pentru a trata succesul și eroarea explicit, fără excepții în Presentation.
+
+Î: Ce reprezintă Failure?
+R: O eroare controlată pe care Domain și UI o pot înțelege.
+
+Î: Ce se întâmplă fără internet?
+R: ApiClient produce NetworkException, repository-ul o transformă în
+   NetworkFailure, Cubit emite DoctorsError, iar UI afișează Retry.
+
+Î: Ce face await?
+R: Așteaptă finalizarea unui Future fără a bloca firul UI.
+
+Î: De ce ai adăugat timeout?
+R: Ca aplicația să nu aștepte nelimitat un server care nu răspunde.
+
+Î: Datele POST sunt salvate permanent?
+R: Nu în JSONPlaceholder. Serviciul simulează operația și răspunde cu 201 și id.
+
+Î: Ce status code primești la GET?
+R: 200 OK.
+
+Î: Ce status code primești la POST?
+R: 201 Created.
+
+Î: Unde sunt păstrate favoritele?
+R: În starea DoctorsSuccess, într-un Set<int>; nu persistă după restart.
+
+Î: Ce teste ai realizat?
+R: Teste de serializare/deserializare și teste Cubit pentru Success și Error.
+
+
+==========================================================================
+40. CONCLUZIE
+==========================================================================
+
+Laboratorul demonstrează fluxul complet dintre interfața Flutter și un serviciu
+Web. Utilizatorul inițiază o acțiune în Presentation, Cubit apelează un Use Case,
+Use Case-ul folosește contractul Repository, implementarea Repository apelează
+RemoteDataSource, iar DataSource utilizează ApiClient pentru HTTP. Răspunsul
+JSON este transformat în modele și entități, apoi revine la Cubit, care emite o
+stare nouă. UI-ul reacționează prin BlocBuilder sau BlocConsumer.
+
+Separarea Presentation, Domain și Data face codul mai clar, testabil,
+reutilizabil și ușor de extins către un backend real.
